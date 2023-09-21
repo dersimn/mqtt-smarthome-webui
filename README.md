@@ -4,12 +4,13 @@
 
 Provide a file `data.yaml` with the page structure you want to offer, see [example](https://github.com/dersimn/mqtt-smarthome-webui/blob/master/www/data.yaml) for reference.
 
-This image can proxy-pass the Websocket connection from your MQTT broker, by setting the env variable `WS_PROXY`.  
-You have to enable Websockets on your broker. The Docker Image [toke/mosquitto](https://hub.docker.com/r/toke/mosquitto) for e.g. has it already enabled by default on [port 9001](https://github.com/toke/docker-mosquitto/blob/8aa0a74b444fb2377fcd4a43ac85a257aef51176/config/conf.d/websockets.conf#L1), where the official Docker Image [eclipse-mosquitto](https://hub.docker.com/_/eclipse-mosquitto) need to be configured first.
+This image can proxy-pass the WebSocket connection from your MQTT broker, by setting the ENV variable `WS_PROXY`.  
+You have to enable WebSockets on your broker, see [contrib](contrib) folder for sample configuration files for the official Docker image of [eclipse-mosquitto](https://hub.docker.com/_/eclipse-mosquitto).
 
     docker run -d --restart=always \
         -v $(pwd)/yourconfig.yaml:/www/data.yaml:ro \
-        -e "WS_PROXY=10.1.1.50:9001" \
+        --add-host=host.docker.internal:host-gateway \
+        -e "WS_PROXY=host.docker.internal:9001" \
         -p 80:80 \
         dersimn/mqtt-smarthome-webui
 
@@ -29,22 +30,27 @@ In case you have revoked clients, also prodive a `/ssl/client.crl` file.
 A nice tutorial on how to generate your own certificates, is located [here](https://jamielinux.com/docs/openssl-certificate-authority/introduction.html).
 
     docker run -d --restart=always \
-        -v $(pwd)/yourconfig.json:/www/data.json:ro \
+        -v $(pwd)/yourconfig.yaml:/www/data.yaml:ro \
         -v $(pwd)/ssl:/ssl:ro \
-        -e "WS_PROXY=10.1.1.50:9001" \
+        --add-host=host.docker.internal:host-gateway \
+        -e "WS_PROXY=host.docker.internal:9001" \
         -p 80:80 \
         -p 443:443 \
         dersimn/mqtt-smarthome-webui
 
-HTTPS and client-auth are optional for clients connecting from a local IP, according to [these](https://github.com/dersimn/mqtt-smarthome-webui/blob/master/nginx.template#L89) IP ranges. If you don't want this behaviour, set `-e WHITELIST_LOCAL_IP=false` to force SSL and client-auth for everyone.
-
-### Non-default ports
-
 If you want to change the default ports, specify it like this: `-p 8001:80 -p 8443:443 -e "HTTPS_REDIRECT_PORT=8443"`.
+
+HTTPS and client-auth are optional for clients connecting from a local IP, according to these IP ranges:
+
+- 10.0.0.0/8
+- 172.16.0.0/12
+- 192.168.0.0/16
+
+If you don't want this behaviour, set `-e WHITELIST_LOCAL_IP=false` to force SSL and client-auth for everyone. You can also add own IP ranges to the whitelist with `-e WHITELIST_IP="10.1.1.0/24 192.168.1.0/24"`.
 
 ### Detailed access log
 
-If you provide the file `/nginx.log`, nginx will enable a more detailed access log. This file can be a regular file or a FIFO, to further process the logged data with e.g. Telegraf.
+If you provide the file `/nginx.log`, nginx will enable a more detailed access log in the "logfmt" format. This file can be a regular file or a FIFO, to further process the logged data with e.g. [Telegraf](https://docs.influxdata.com/telegraf/v1/data_formats/input/logfmt/).
 
 ## Development
 
@@ -53,19 +59,17 @@ If you provide the file `/nginx.log`, nginx will enable a more detailed access l
 
 You probably also need a MQTT Broker:
 
-    docker run -d --restart=always --name=mqtt -p 1883:1883 -p 9001:9001 -v "$(pwd)/contrib/mosquitto.conf":/mosquitto/config/mosquitto.conf:ro eclipse-mosquitto
+    docker run -d --restart=always --name=mqtt -p 1883:1883 -p 9001:9001 -v "$(pwd)/contrib/mosquitto.testing.conf":/mosquitto/config/mosquitto.conf:ro eclipse-mosquitto
 
-With this project you *can* have the cake and eat it, both: Start a Docker container with the following command to simulate the later productive environment. To change files immediately without rebuilding the Docker Image everytime a change is made, the `/www` folder can simply be mounted into the Container:
-    
+With this project, you *can* have your cake and eat it too: start a Docker container with the following command to simulate the later production environment. To change files immediately without rebuilding the Docker image every time a change is made, the `/www` folder can simply be mounted into the container:
+
     docker build -t webui .
     docker run --rm -v "$(pwd)/www":/www:ro                       -p 80:80            -e WS_PROXY=host.docker.internal:9001 webui
     docker run --rm -v "$(pwd)/www":/www:ro -v $(pwd)/ssl:/ssl:ro -p 80:80 -p 443:443 -e WS_PROXY=host.docker.internal:9001 webui
 
-For a simple simulation environment consider also running
+For a more lively test environment, you can also run [mqtt-scripts](https://hub.docker.com/repository/docker/dersimn/mqtt-scripts) with some simulation scripts:
 
-    docker run -d --restart=always --name=logic -e "TZ=Europe/Berlin" -v "$(pwd)/contrib/scripts":/scripts:ro dersimn/mqtt-scripts:1 --url mqtt://host.docker.internal --dir /scripts
-
-in background.
+    docker run -d --restart=always --name=logic -e "TZ=Europe/Berlin" -v "$(pwd)/contrib/simulation-scripts":/scripts:ro dersimn/mqtt-scripts:1 --url mqtt://host.docker.internal --dir /scripts
 
 ### Build
 
