@@ -228,3 +228,112 @@ a:hover {
     background-color: lightgray;
   }
 }
+
+/* ---- Dark theme ------------------------------------------------------------
+   Follows the OS setting live (no reload needed). Bootstrap 4 has no dark mode
+   of its own, so the components used here are overridden one by one. */
+
+:root {
+    color-scheme: light dark; /* native scrollbars, select popups, etc. */
+}
+
+@media (prefers-color-scheme: dark) {
+    body {
+        background-color: #1c1c1e;
+        color: #f2f2f7;
+    }
+    a,
+    a:hover {
+        color: #f2f2f7;
+    }
+
+    /* Navbar: .bg-light and .shadow are !important in Bootstrap */
+    .navbar.bg-light {
+        background-color: #1c1c1e!important;
+    }
+    .navbar-light .navbar-brand,
+    .navbar-light .navbar-brand:hover,
+    .navbar-light .navbar-brand:focus {
+        color: #f2f2f7;
+    }
+    .shadow {
+        box-shadow: 0 .5rem 1rem rgba(0, 0, 0, 0.6)!important;
+    }
+
+    /* Lists */
+    .list-group-item {
+        background-color: #2c2c2e;
+        border-color: #3a3a3c;
+        color: #f2f2f7;
+    }
+    .list-group-flush:last-child {
+        border-bottom-color: #3a3a3c;
+    }
+    .sh-seperator {
+        background-color: #1c1c1e;
+        color: #98989d;
+    }
+
+    /* The bundled icons are black line art: make them white.
+       hue-rotate keeps the hue of any coloured custom icon after inverting. */
+    .sh-icon {
+        filter: invert(1) hue-rotate(180deg);
+    }
+
+    /* Widgets */
+    .btn-secondary,
+    .badge-secondary,
+    .bg-secondary {
+        background-color: #636366!important;
+        border-color: #636366;
+    }
+    .btn-outline-secondary {
+        color: #98989d;
+        border-color: #98989d;
+    }
+    .btn-outline-success {
+        color: #30d158;
+        border-color: #30d158;
+    }
+    .toggle,
+    .slider {
+        background-color: #48484a;
+    }
+    .toggle label {
+        background-color: #8e8e93;
+    }
+    .toggle input:checked + label {
+        background-color: #30d158;
+    }
+    .slider::-webkit-slider-thumb {
+        background: #aeaeb2;
+        box-shadow: var(--c,0) 0 0 #48484a;
+    }
+    .slider::-moz-range-thumb {
+        background: #aeaeb2;
+        box-shadow: var(--c,0) 0 0 #48484a;
+    }
+    .sh-input-number,
+    .sh-input-number:focus {
+        background-color: #48484a;
+        color: #f2f2f7;
+    }
+    .loader {
+        border-color: #48484a;
+        border-top-color: #aeaeb2;
+    }
+    .working {
+        animation-name: color-dark;
+    }
+    @keyframes color-dark {
+        0%   { background-color: #48484a; }
+        50%  { background-color: #8e8e93; }
+        100% { background-color: #48484a; }
+    }
+}
+
+@media only screen and (max-width: 574px) and (prefers-color-scheme: dark) {
+    .modal-content {
+        background-color: rgba(44, 44, 46, 0.9);
+    }
+}
