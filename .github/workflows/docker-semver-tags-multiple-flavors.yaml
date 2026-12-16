@@ -17,8 +17,11 @@ on:
       - '!fail/**'
       - '!dead-end/**'
       - '!trash/**'
+      - '!dependabot/**'  # avoid running Workflow twice, because Dependabot creates a branch ("push" event) and a pull request)
     tags:
       - 'v*.*.*'
+  pull_request:
+    types: [opened, synchronize, reopened]
 
 env:
   TARGET_IMAGE: ${{ github.repository }}  # only if username + repository is all lowercase and the same as user + repo on Docker Hubs
@@ -33,42 +36,24 @@ jobs:
       major: ${{steps.getdata.outputs.major-tag || 'false'}}
       minor: ${{steps.getdata.outputs.minor-tag || 'false'}}
     steps:
+      - name: Install semver
+        if: ${{ github.ref_type == 'tag' }}
+        run: npm install --no-save --no-package-lock semver@7
+
       - name: Get Git tags and determine values
         id: getdata
-        uses: satackey/action-js-inline@v0.0.2
+        uses: actions/github-script@v9
         if: ${{ github.ref_type == 'tag' }}
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
         with:
-          required-packages: semver
           script: |
             const semver = require('semver');
-            const github = require('@actions/github');
-            const core = require('@actions/core');
-            
-            const octokit = github.getOctokit(process.env.GITHUB_TOKEN);
 
             core.startGroup('Get all GitHub tags');
-            const tags = [];
-            async function *listAllTags() {
-              let i = 1;
-              let tags_page;
-              do {
-                core.debug(`Loop: ${i}`);
-                const response = await octokit.rest.repos.listTags({
-                  owner: github.context.repo.owner,
-                  repo: github.context.repo.repo,
-                  per_page: 100,
-                  page: i++
-                });
-                tags_page = response.data.map(t => t.name);
-                core.debug(`Snippet: ${JSON.stringify(tags_page)}`);
-                yield tags_page;
-              } while (tags_page.length);
-            }
-            for await (const snippet of listAllTags()) {
-              tags.push(...snippet);
-            }
+            const tags = (await github.paginate(github.rest.repos.listTags, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              per_page: 100,
+            })).map(t => t.name);
             core.info(`Tags: ${JSON.stringify(tags)}`);
             core.endGroup();
 
@@ -78,7 +63,7 @@ jobs:
                                  .filter(v => semver.major(v) != 0);
             core.info(`Valid SemVer versions: ${JSON.stringify(versions)}`);
 
-            const version = '${{ github.ref_name }}';  // TODO: find a more elegant solution to this problem
+            const version = context.ref.replace(/^refs\/tags\//, '');
             core.info(`Our version: ${version}`);
 
             core.endGroup();
@@ -102,7 +87,7 @@ jobs:
             core.setOutput('minor-tag', minorTag);
             core.endGroup();
 
-  release:
+  build:
     name: Build ${{ matrix.flavor }}
     needs: tags
     runs-on: ubuntu-latest
@@ -151,12 +136,12 @@ jobs:
         run: echo continue=${{ (steps.check.outputs.needs-updating == 'true') || (github.event_name != 'workflow_dispatch') || inputs.force_build }} >> $GITHUB_OUTPUT
 
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
         if: ${{ steps.should-build.outputs.continue == 'true' }}
 
       - name: Docker meta
         id: meta
-        uses: docker/metadata-action@v4
+        uses: docker/metadata-action@v6
         if: ${{ steps.should-build.outputs.continue == 'true' }}
         with:
           images: ${{ env.TARGET_IMAGE }}
@@ -196,25 +181,25 @@ jobs:
             #type=sha,suffix=-${{ matrix.flavor }}
 
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@v2
+        uses: docker/setup-qemu-action@v4
         if: ${{ steps.should-build.outputs.continue == 'true' }}
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v2
+        uses: docker/setup-buildx-action@v4
         if: ${{ steps.should-build.outputs.continue == 'true' }}
 
       - name: Login to Docker Hub
-        uses: docker/login-action@v2
-        if: ${{ steps.should-build.outputs.continue == 'true' }}
+        uses: docker/login-action@v4
+        if: ${{ steps.should-build.outputs.continue == 'true' && github.event_name != 'pull_request' }}
         with:
           username: ${{ vars.DOCKERHUB_USERNAME || github.repository_owner }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Build and push
-        uses: docker/build-push-action@v4
+        uses: docker/build-push-action@v7
         if: ${{ steps.should-build.outputs.continue == 'true' }}
         with:
-          push: true
+          push: ${{ github.event_name != 'pull_request' }}
           context: .
           file: ${{ matrix.dockerfile }}
           platforms: ${{ matrix.build-platforms }}
